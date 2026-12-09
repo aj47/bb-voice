@@ -78,6 +78,35 @@ export const isHangUp = (text: string) => HANG_UP.test(text.trim());
 
 const debug = (...args: unknown[]) => console.log('[bbvoice:live]', ...args);
 
+// bb calls at hang-up often meet a weak signal (on a walk, on a bike): retry
+// a few times before giving up. Waits 2s, 4s, then 6s.
+const RETRY_DELAY_MS = 2000;
+async function withRetry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (attempt >= tries) throw e;
+      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * attempt));
+    }
+  }
+}
+
+// bb thread inputs stay well under this; the full transcript is also stored
+// on the thread by the handsfree plugin.
+const UNFILED_MESSAGE_LIMIT = 60_000;
+
+// First message of the thread that holds a conversation no thread was started for.
+export function unfiledThreadMessage(entries: TranscriptEntry[]): string {
+  const when = new Date(entries[0]?.at ?? Date.now()).toLocaleString();
+  const lines = entries.map((e) => `${e.role === 'user' ? 'Me' : 'Voice'}: ${e.text}`).join('\n');
+  const body = lines.length > UNFILED_MESSAGE_LIMIT ? `${lines.slice(0, UNFILED_MESSAGE_LIMIT)}\n[…transcript cut here; the rest is in the voice transcript above the composer]` : lines;
+  return (
+    `Voice chat from ${when}. No thread was started during the call, so its transcript is filed here. ` +
+    `Reply with a short summary: what we talked about, any decisions, and any to-dos. Take no other action.\n\n${body}`
+  );
+}
+
 // ---- prompts ---------------------------------------------------------------------
 
 function voiceInstructions(context: string) {
@@ -383,6 +412,7 @@ export class LiveSession implements VoiceEngine {
     }
     this.commitUserLine();
     this.commitAssistantLine();
+    this.fileUnfiledTranscript();
     this.enabled = false;
     this.endRequestedAt = 0;
     this.send({ type: 'session.close' });
@@ -1034,8 +1064,24 @@ export class LiveSession implements VoiceEngine {
 
   private writeTranscript(threadId: string, entries: TranscriptEntry[]) {
     this.transcriptWrites = this.transcriptWrites
-      .then(() => this.client.appendTranscript(threadId, entries))
+      .then(() => withRetry(() => this.client.appendTranscript(threadId, entries)))
       .catch((e) => debug('transcript', e?.message ?? e));
+  }
+
+  // A session that never got a thread (started from the new-thread page and
+  // used only for talk) would drop the whole conversation at hang-up. File it
+  // in a new thread instead, so it can be found and read later.
+  private fileUnfiledTranscript() {
+    const entries = this.unfiledTranscript.splice(0);
+    if (this.threadId || !entries.some((e) => e.role === 'user')) return;
+    this.transcriptWrites = this.transcriptWrites
+      .then(async () => {
+        const projectId = this.projectId ?? (await withRetry(() => this.client.defaultProjectId()));
+        const thread = await withRetry(() => this.client.createThread(projectId, unfiledThreadMessage(entries)));
+        debug('filed voice chat in', thread.id);
+        await withRetry(() => this.client.appendTranscript(thread.id, entries));
+      })
+      .catch((e) => debug('file transcript', e?.message ?? e));
   }
 
   private refreshPhase() {
