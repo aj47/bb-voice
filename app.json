@@ -2,7 +2,7 @@
   "expo": {
     "name": "bb voice",
     "slug": "bb-voice",
-    "version": "0.4.2",
+    "version": "0.4.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -20,7 +20,7 @@
           "audio"
         ]
       },
-      "buildNumber": "6"
+      "buildNumber": "7"
     },
     "android": {
       "package": "net.techfren.bbvoice",
@@ -34,7 +34,8 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.WAKE_LOCK"
       ],
-      "versionCode": 6
+      "versionCode": 7,
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -43,3 +43,6 @@ yarn-error.*
 # native module build output
 modules/*/android/build/
 modules/*/android/.gradle/
+
+# Firebase client config for push. Kept local until AJ decides how CI gets it.
+google-services.json
