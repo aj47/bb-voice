@@ -37,6 +37,7 @@ import {
 } from '@aj47/bb-voice-core';
 import { onStopRequested } from './modules/bb-voice-native/src';
 import { classicPlatform, livePlatform } from './src/platform';
+import { launchTarget, listenForPush, registerForPush, threadPath, type PushTarget } from './src/push';
 import { DEFAULT_APP_SETTINGS, getApiKey, loadSettings, saveSettings, type AppSettings } from './src/settings';
 
 const KEY_SERVER = 'bbvoice.server';
@@ -138,10 +139,27 @@ function Shell({ server, onChangeServer }: { server: string; onChangeServer: (ur
   const [showSettings, setShowSettings] = useState(false);
   const pendingTarget = useRef<Target | null>(null);
   const loaded = useRef(false);
+  const [uri, setUri] = useState(server);
 
   useEffect(() => {
     loadSettings().then(setSettings);
   }, []);
+
+  // Register this phone with bb's push-notifications plugin; a tap opens the thread.
+  useEffect(() => {
+    const open = (t: PushTarget) => {
+      const url = `${server.replace(/\/+$/, '')}${threadPath(t)}`;
+      if (loaded.current) web.current?.injectJavaScript(`location.assign(${JSON.stringify(url)}); true;`);
+      else setUri(url);
+    };
+    registerForPush(server)
+      .then((r) => {
+        if (!r.ok) console.warn(`[push] not registered: ${r.reason}`);
+      })
+      .catch((e) => console.warn('[push] register failed', e));
+    launchTarget().then((t) => t && open(t));
+    return listenForPush(open);
+  }, [server]);
 
   // The WebView remounts whenever the error screen is dismissed, so restart the timer then too.
   useEffect(() => {
@@ -306,7 +324,7 @@ function Shell({ server, onChangeServer }: { server: string; onChangeServer: (ur
     <View style={styles.flex}>
       <WebView
         ref={web}
-        source={{ uri: server }}
+        source={{ uri }}
         style={styles.flex}
         injectedJavaScriptBeforeContentLoaded={BRIDGE_BOOT}
         onMessage={onMessage}

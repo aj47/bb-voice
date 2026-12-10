@@ -52,7 +52,13 @@
         }
       ],
       "@config-plugins/react-native-webrtc",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "threads"
+        }
+      ]
     ]
   }
 }
