@@ -50,6 +50,10 @@ You need a running bb, and the phone needs to reach it. Tailscale is the easiest
 
 GPT-Live is billed per second at about $0.05/min while connected, plus a small cost for the tool model. Stop the session when you're done.
 
+## Push notifications
+
+The app registers with bb's push-notifications plugin, so finished turns and agent questions arrive as notifications, and tapping one opens the thread. This needs a Firebase `google-services.json` for `net.techfren.bbvoice` in the repo root before building; without it the app builds and runs but gets no push. With an EAS project ID in `app.json` the app registers an Expo token. Without one it registers its raw FCM token, and bb's `expoPushUrl` must point at a relay that sends FCM directly.
+
 ## How it works
 
 The voice engines are shared with the desktop: [`packages/core`](packages/core) is published as `@aj47/bb-voice-core` and also runs inside the [handsfree plugin](https://github.com/aj47/bb-plugins/tree/main/handsfree) on bb's desktop app. Each platform passes adapters for speech, WebRTC and keep-alive.
