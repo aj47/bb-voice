@@ -149,6 +149,7 @@ function Shell({ server, onChangeServer }: { server: string; onChangeServer: (ur
   useEffect(() => {
     const open = (t: PushTarget) => {
       const url = `${server.replace(/\/+$/, '')}${threadPath(t)}`;
+      console.log(`[push] open ${url}`);
       if (loaded.current) web.current?.injectJavaScript(`location.assign(${JSON.stringify(url)}); true;`);
       else setUri(url);
     };
@@ -339,6 +340,9 @@ function Shell({ server, onChangeServer }: { server: string; onChangeServer: (ur
           canGoBack.current = nav.canGoBack;
         }}
         onError={(e) => setLoadError(`Couldn't load ${server}: ${e.nativeEvent.description}`)}
+        // A proxy in front of a stopped bb (e.g. Tailscale Serve) answers 502 instead of failing,
+        // which only fires onHttpError; without this the user is stuck on the WebView's error page.
+        onHttpError={(e) => setLoadError(`Couldn't load ${server}: HTTP ${e.nativeEvent.statusCode}`)}
         mediaCapturePermissionGrantType="grant"
         allowsInlineMediaPlayback
         setSupportMultipleWindows={false}

@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 const CHANNEL_ID = 'threads';
 const SUBSCRIBE_RPC = '/api/v1/plugins/push-notifications/rpc/pushSubscriptions.add';
 
-export type PushTarget = { projectId: string; threadId: string };
+export type PushTarget = { threadId: string };
 
 type PushData = { kind?: string; projectId?: string; threadId?: string };
 
@@ -36,9 +36,13 @@ export async function registerForPush(server: string): Promise<{ ok: true } | { 
   if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
   if (status !== 'granted') return { ok: false, reason: 'Notification permission denied' };
 
+  // With an EAS project bb sends through Expo. Without one, register the raw FCM
+  // token; bb's expoPushUrl must then point at a relay that sends FCM directly.
   const id = projectId();
-  if (!id) return { ok: false, reason: 'No EAS projectId in app.json (run `eas init`)' };
-  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id });
+  if (!id && Platform.OS !== 'android') return { ok: false, reason: 'No EAS projectId in app.json (run `eas init`)' };
+  const token = id
+    ? (await Notifications.getExpoPushTokenAsync({ projectId: id })).data
+    : String((await Notifications.getDevicePushTokenAsync()).data);
 
   const res = await fetch(`${server.replace(/\/+$/, '')}${SUBSCRIBE_RPC}`, {
     method: 'POST',
@@ -54,11 +58,12 @@ export async function registerForPush(server: string): Promise<{ ok: true } | { 
 }
 
 function targetOf(data: PushData | null | undefined): PushTarget | null {
-  return data?.projectId && data.threadId ? { projectId: data.projectId, threadId: data.threadId } : null;
+  return data?.threadId ? { threadId: data.threadId } : null;
 }
 
-export function threadPath({ projectId, threadId }: PushTarget) {
-  return `/projects/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(threadId)}`;
+// bb's web UI routes threads at /threads/:id regardless of project.
+export function threadPath({ threadId }: PushTarget) {
+  return `/threads/${encodeURIComponent(threadId)}`;
 }
 
 // The thread whose notification launched the app, if any.
